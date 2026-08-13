@@ -34,6 +34,6 @@ Netflix-Clone/
 
 ## Setup Instructions
 1. Copy `client/.env.example` to `client/.env`.
-2. Add your OMDb API key as `VITE_OMDB_API_KEY`.
-3. Optional: add `VITE_YOUTUBE_API_KEY` to resolve trailers for search results that are not already in the curated trailer map.
+2. Copy `server/.env.example` to `server/.env` and add your OMDb API key as `OMDB_API_KEY`.
+3. Optional: add `VITE_YOUTUBE_API_KEY` in `client/.env` to resolve trailers for search results that are not already in the curated trailer map.
 4. Run the client from `client/` with `npm run dev` and the server from `server/` with `npm run dev`.

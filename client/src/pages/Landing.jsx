@@ -130,6 +130,7 @@ const Landing = () => {
           </div>
 
           <p className="text-gray-500 text-xs mt-2">Netflix India</p>
+          <p className="text-gray-600 text-[11px] mt-1">By Bhavya Kumar Darji</p>
         </div>
       </footer>
     </div>

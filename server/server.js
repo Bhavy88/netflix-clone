@@ -4,6 +4,7 @@ import cors from 'cors';
 import connectDB from './config/db.js';
 
 import authRoutes from './routes/authRoutes.js';
+import omdbRoutes from './routes/omdbRoutes.js';
 import userRoutes from './routes/userRoutes.js';
 import listRoutes from './routes/listRoutes.js';
 
@@ -24,6 +25,7 @@ app.use(express.json());
 
 // API Routes
 app.use('/api/auth', authRoutes);
+app.use('/api/omdb', omdbRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/my-list', listRoutes);
 

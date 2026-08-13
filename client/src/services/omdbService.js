@@ -1,9 +1,10 @@
 import axios from 'axios';
+import tmdbService from './tmdbService';
 
 const ENV = import.meta.env || {};
-const OMDB_API_KEY = ENV.VITE_OMDB_API_KEY || 'trilogy';
 const YOUTUBE_API_KEY = ENV.VITE_YOUTUBE_API_KEY || '';
-const BASE_URL = 'https://www.omdbapi.com/';
+const API_BASE_URL = ENV.VITE_API_BASE_URL || 'http://localhost:5000/api';
+const OMDB_PROXY_URL = `${API_BASE_URL}/omdb`;
 const YOUTUBE_SEARCH_URL = 'https://www.googleapis.com/youtube/v3/search';
 export const FALLBACK_POSTER_URL = 'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?q=80&w=342&auto=format&fit=crop';
 export const FALLBACK_BACKDROP_URL = 'https://images.unsplash.com/photo-1574375927938-d5a98e8ffe85?q=80&w=1600&auto=format&fit=crop';
@@ -26,6 +27,21 @@ const normalizeTitle = (title) =>
     .trim()
     .replace(/\s+/g, ' ');
 const titleYearKey = (item) => `${normalizeTitle(getTitle(item))}|${getYear(item)}`;
+const findTmdbTrailerCandidate = (results, title, year) => {
+  const normalizedTitle = normalizeTitle(title);
+  const normalizedYear = String(year || '').trim();
+
+  const exactMatch = results.find((item) => {
+    const itemTitle = normalizeTitle(getTitle(item));
+    const itemYear = getYear(item);
+    return itemTitle === normalizedTitle && (!normalizedYear || itemYear === normalizedYear);
+  });
+
+  if (exactMatch) return exactMatch;
+
+  const titleMatch = results.find((item) => normalizeTitle(getTitle(item)).includes(normalizedTitle));
+  return titleMatch || results[0] || null;
+};
 
 const runWithLimit = async (items, limit, worker) => {
   const results = new Array(items.length);
@@ -70,12 +86,10 @@ export const omdbService = {
       return omdbDetailsCache.get(cacheKey);
     }
 
-    const request = axios.get(BASE_URL, {
+    const request = axios.get(`${OMDB_PROXY_URL}/title`, {
       params: {
-        apikey: OMDB_API_KEY,
-        t: title,
-        y: year,
-        plot: 'full',
+        title,
+        year,
       },
     }).then((response) => {
       if (response.data && response.data.Response === 'True') {
@@ -106,11 +120,9 @@ export const omdbService = {
       return omdbDetailsCache.get(cacheKey);
     }
 
-    const request = axios.get(BASE_URL, {
+    const request = axios.get(`${OMDB_PROXY_URL}/id`, {
       params: {
-        apikey: OMDB_API_KEY,
-        i: imdbId,
-        plot: 'full',
+        id: imdbId,
       },
     }).then((response) => {
       if (response.data && response.data.Response === 'True') {
@@ -137,14 +149,13 @@ export const omdbService = {
   searchMovies: async (query, page = 1, type = '') => {
     if (!query) return [];
     try {
-      const params = {
-        apikey: OMDB_API_KEY,
-        s: query,
-        page: page,
-      };
-      if (type) params.type = type;
-
-      const response = await axios.get(BASE_URL, { params });
+      const response = await axios.get(`${OMDB_PROXY_URL}/search`, {
+        params: {
+          q: query,
+          page,
+          type,
+        },
+      });
 
       if (response.data && response.data.Response === 'True') {
         return response.data.Search || [];
@@ -403,6 +414,17 @@ export const CURATED_MOVIES = {
     { title: 'Apollo 11', year: '2019' },
     { title: 'Jiro Dreams of Sushi', year: '2011' },
   ],
+
+  bollywood: [
+    { title: 'Dangal', year: '2016' },
+    { title: '3 Idiots', year: '2009' },
+    { title: 'Pathaan', year: '2023' },
+    { title: 'Jawan', year: '2023' },
+    { title: 'Animal', year: '2023' },
+    { title: 'Kabir Singh', year: '2019' },
+    { title: 'Bajrangi Bhaijaan', year: '2015' },
+    { title: 'PK', year: '2014' },
+  ],
 };
 
 // ——— Known YouTube trailer keys (reliable mapping) ———
@@ -531,7 +553,7 @@ export const getTrailerKeyForItem = async (item) => {
   if (knownKey) return knownKey;
 
   const title = getTitle(item);
-  if (!title || !YOUTUBE_API_KEY) return null;
+  if (!title) return null;
 
   const year = getYear(item);
   const cacheKey = `${normalizeTitle(title)}:${year}`;
@@ -539,21 +561,40 @@ export const getTrailerKeyForItem = async (item) => {
     return youtubeTrailerCache.get(cacheKey);
   }
 
-  const request = axios.get(YOUTUBE_SEARCH_URL, {
-    params: {
-      key: YOUTUBE_API_KEY,
-      part: 'snippet',
-      maxResults: 1,
-      q: `${title} ${year} official trailer`.trim(),
-      type: 'video',
-      videoEmbeddable: 'true',
-      safeSearch: 'none',
-    },
-  }).then((response) => response.data?.items?.[0]?.id?.videoId || null)
-    .catch((error) => {
-      console.warn(`YouTube trailer search failed for [${title}]:`, error.message);
+  const request = (async () => {
+    if (YOUTUBE_API_KEY) {
+      try {
+        const response = await axios.get(YOUTUBE_SEARCH_URL, {
+          params: {
+            key: YOUTUBE_API_KEY,
+            part: 'snippet',
+            maxResults: 1,
+            q: `${title} ${year} official trailer`.trim(),
+            type: 'video',
+            videoEmbeddable: 'true',
+            safeSearch: 'none',
+          },
+        });
+
+        const videoKey = response.data?.items?.[0]?.id?.videoId || null;
+        if (videoKey) return videoKey;
+      } catch (error) {
+        console.warn(`YouTube trailer search failed for [${title}]:`, error.message);
+      }
+    }
+
+    try {
+      const tmdbResults = await tmdbService.searchMulti(year ? `${title} ${year}` : title);
+      const candidate = findTmdbTrailerCandidate(tmdbResults, title, year);
+      if (!candidate?.id) return null;
+
+      const mediaType = candidate.media_type === 'tv' ? 'tv' : 'movie';
+      return await tmdbService.getVideos(candidate.id, mediaType);
+    } catch (error) {
+      console.warn(`TMDB trailer lookup failed for [${title}]:`, error.message);
       return null;
-    });
+    }
+  })();
 
   youtubeTrailerCache.set(cacheKey, request);
   return request;

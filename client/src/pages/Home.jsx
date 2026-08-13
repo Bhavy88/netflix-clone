@@ -7,6 +7,7 @@ import Footer from '../components/Footer';
 import Loader from '../components/Loader';
 import ErrorMessage from '../components/ErrorMessage';
 import omdbService, { CURATED_MOVIES, getTrailerKeyForItem } from '../services/omdbService';
+import tmdbService from '../services/tmdbService';
 
 const Home = () => {
   const [heroItem, setHeroItem] = useState(null);
@@ -22,6 +23,7 @@ const Home = () => {
   const [topRatedTv, setTopRatedTv] = useState([]);
   const [crimeMovies, setCrimeMovies] = useState([]);
   const [documentaries, setDocumentaries] = useState([]);
+  const [bollywoodMovies, setBollywoodMovies] = useState([]);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -54,23 +56,75 @@ const Home = () => {
       const topTvRes = collections.topRatedTv || [];
       const crimeRes = collections.crime || [];
       const docsRes = collections.documentaries || [];
+      const bollywoodRes = collections.bollywood || [];
 
-      setTrending(trendingRes);
-      setPopularMovies(popularRes);
-      setTopRated(topRatedRes);
-      setActionMovies(actionRes);
-      setSciFiMovies(sciFiRes);
-      setHorrorMovies(horrorRes);
-      setComedyMovies(comedyRes);
-      setTvShows(tvRes);
-      setTopRatedTv(topTvRes);
-      setCrimeMovies(crimeRes);
-      setDocumentaries(docsRes);
+      const hasAnyContent = [
+        trendingRes,
+        popularRes,
+        topRatedRes,
+        actionRes,
+        sciFiRes,
+        horrorRes,
+        comedyRes,
+        tvRes,
+        topTvRes,
+        crimeRes,
+        docsRes,
+        bollywoodRes,
+      ].some((items) => items.length > 0);
+
+      let fallbackCollections = null;
+
+      if (!hasAnyContent) {
+        const [fallbackTrending, fallbackPopular, fallbackTopRated, fallbackAction, fallbackSciFi, fallbackHorror, fallbackComedy, fallbackTvShows, fallbackTopRatedTv, fallbackCrime, fallbackDocs] = await Promise.all([
+          tmdbService.getTrending('all', 'week'),
+          tmdbService.getPopularMovies(),
+          tmdbService.getTopRatedMovies(),
+          tmdbService.getMoviesByGenre(28),
+          tmdbService.getMoviesByGenre(878),
+          tmdbService.getMoviesByGenre(27),
+          tmdbService.getMoviesByGenre(35),
+          tmdbService.getPopularTvShows(),
+          tmdbService.getTopRatedTvShows(),
+          tmdbService.getMoviesByGenre(80),
+          tmdbService.getMoviesByGenre(99),
+        ]);
+
+        fallbackCollections = {
+          trending: fallbackTrending,
+          popularMovies: fallbackPopular,
+          topRated: fallbackTopRated,
+          action: fallbackAction,
+          sciFi: fallbackSciFi,
+          horror: fallbackHorror,
+          comedy: fallbackComedy,
+          tvShows: fallbackTvShows,
+          topRatedTv: fallbackTopRatedTv,
+          crime: fallbackCrime,
+          documentaries: fallbackDocs,
+          bollywood: fallbackTrending,
+        };
+      }
+
+      setTrending(trendingRes.length > 0 ? trendingRes : fallbackCollections?.trending || []);
+      setPopularMovies(popularRes.length > 0 ? popularRes : fallbackCollections?.popularMovies || []);
+      setTopRated(topRatedRes.length > 0 ? topRatedRes : fallbackCollections?.topRated || []);
+      setActionMovies(actionRes.length > 0 ? actionRes : fallbackCollections?.action || []);
+      setSciFiMovies(sciFiRes.length > 0 ? sciFiRes : fallbackCollections?.sciFi || []);
+      setHorrorMovies(horrorRes.length > 0 ? horrorRes : fallbackCollections?.horror || []);
+      setComedyMovies(comedyRes.length > 0 ? comedyRes : fallbackCollections?.comedy || []);
+      setTvShows(tvRes.length > 0 ? tvRes : fallbackCollections?.tvShows || []);
+      setTopRatedTv(topTvRes.length > 0 ? topTvRes : fallbackCollections?.topRatedTv || []);
+      setCrimeMovies(crimeRes.length > 0 ? crimeRes : fallbackCollections?.crime || []);
+      setDocumentaries(docsRes.length > 0 ? docsRes : fallbackCollections?.documentaries || []);
+      setBollywoodMovies(bollywoodRes.length > 0 ? bollywoodRes : fallbackCollections?.bollywood || []);
 
       // Select hero from trending
-      if (trendingRes.length > 0) {
-        const randomIndex = Math.floor(Math.random() * Math.min(5, trendingRes.length));
-        const selected = trendingRes[randomIndex];
+      const heroPool = trendingRes.length > 0 ? trendingRes : (fallbackCollections?.trending || []);
+
+      if (heroPool.length > 0) {
+        const randomIndex = Math.floor(Math.random() * Math.min(5, heroPool.length));
+        const selected = heroPool[randomIndex];
         setHeroItem(selected);
 
         const key = await getTrailerKeyForItem(selected);
@@ -284,6 +338,16 @@ const Home = () => {
             <MovieRow
               title="Documentaries"
               items={documentaries}
+              onOpenModal={handleOpenModal}
+              onPlay={handlePlayTrailer}
+              myListIds={myListIds}
+              onToggleMyList={handleToggleMyList}
+              mediaType="movie"
+            />
+
+            <MovieRow
+              title="Bollywood Hits"
+              items={bollywoodMovies}
               onOpenModal={handleOpenModal}
               onPlay={handlePlayTrailer}
               myListIds={myListIds}

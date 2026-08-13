@@ -24,6 +24,10 @@ const Footer = () => {
         <p className="text-xs text-gray-500 mt-4">
           &copy; {new Date().getFullYear()} Netflix Clone. Built with React, Node.js, Express & MongoDB.
         </p>
+
+        <p className="text-xs text-gray-600">
+          By Bhavya Kumar Darji
+        </p>
       </div>
     </footer>
   );
