@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { Search, User, LogOut, Menu, X } from 'lucide-react';
+import NetflixLogo from './NetflixLogo';
 
 const Navbar = () => {
   const [isScrolled, setIsScrolled] = useState(false);
@@ -40,8 +41,8 @@ const Navbar = () => {
       <div className="max-w-7xl mx-auto px-4 md:px-8 py-4 flex items-center justify-between">
         {/* Left Section: Logo & Links */}
         <div className="flex items-center gap-8">
-          <Link to="/home" className="text-red-600 font-extrabold text-2xl md:text-3xl tracking-wider">
-            NETFLIX
+          <Link to="/home" className="flex items-center">
+            <NetflixLogo className="h-7 md:h-8" />
           </Link>
 
           <div className="hidden md:flex items-center gap-6 text-sm font-medium">

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ChevronRight, Globe, Gift } from 'lucide-react';
+import NetflixLogo from '../components/NetflixLogo';
 
 const Landing = () => {
   const [email, setEmail] = useState('');
@@ -33,9 +34,7 @@ const Landing = () => {
       <header className="relative z-20 w-full max-w-7xl mx-auto px-6 py-5 flex justify-between items-center">
         {/* Netflix Logo */}
         <Link to="/" className="flex items-center">
-          <span className="text-red-600 font-black text-3xl md:text-5xl tracking-tighter drop-shadow-lg select-none">
-            NETFLIX
-          </span>
+          <NetflixLogo className="h-8 md:h-12 text-red-600" />
         </Link>
 
         {/* Header Right Actions */}

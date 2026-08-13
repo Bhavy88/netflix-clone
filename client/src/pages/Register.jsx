@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import ErrorMessage from '../components/ErrorMessage';
+import NetflixLogo from '../components/NetflixLogo';
 
 const Register = () => {
   const [searchParams] = useSearchParams();
@@ -34,8 +35,8 @@ const Register = () => {
   return (
     <div className="min-h-screen bg-black/90 text-white flex flex-col justify-between p-6">
       <header className="w-full max-w-6xl mx-auto py-4">
-        <Link to="/" className="text-red-600 font-extrabold text-3xl tracking-wider">
-          NETFLIX
+        <Link to="/" className="inline-block">
+          <NetflixLogo className="h-8 md:h-11" />
         </Link>
       </header>
 
