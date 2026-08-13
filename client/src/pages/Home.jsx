@@ -6,17 +6,22 @@ import MovieModal from '../components/MovieModal';
 import Footer from '../components/Footer';
 import Loader from '../components/Loader';
 import ErrorMessage from '../components/ErrorMessage';
-import tmdbService from '../services/tmdbService';
+import omdbService, { CURATED_MOVIES, getTrailerKeyForItem } from '../services/omdbService';
 
 const Home = () => {
   const [heroItem, setHeroItem] = useState(null);
+  const [heroTrailerKey, setHeroTrailerKey] = useState(null);
   const [trending, setTrending] = useState([]);
   const [popularMovies, setPopularMovies] = useState([]);
-  const [popularTv, setPopularTv] = useState([]);
-  const [topRatedMovies, setTopRatedMovies] = useState([]);
-  const [topRatedTv, setTopRatedTv] = useState([]);
+  const [topRated, setTopRated] = useState([]);
   const [actionMovies, setActionMovies] = useState([]);
+  const [sciFiMovies, setSciFiMovies] = useState([]);
+  const [horrorMovies, setHorrorMovies] = useState([]);
   const [comedyMovies, setComedyMovies] = useState([]);
+  const [tvShows, setTvShows] = useState([]);
+  const [topRatedTv, setTopRatedTv] = useState([]);
+  const [crimeMovies, setCrimeMovies] = useState([]);
+  const [documentaries, setDocumentaries] = useState([]);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -24,7 +29,7 @@ const Home = () => {
   // Modal State
   const [selectedItem, setSelectedItem] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [trailerKey, setTrailerKey] = useState(null);
+  const [modalTrailerKey, setModalTrailerKey] = useState(null);
 
   // Local Watchlist State for UI feedback
   const [myListIds, setMyListIds] = useState(() => {
@@ -37,40 +42,43 @@ const Home = () => {
       setLoading(true);
       setError(null);
 
-      const [
-        trendingRes,
-        popMoviesRes,
-        popTvRes,
-        topMoviesRes,
-        topTvRes,
-        actionRes,
-        comedyRes,
-      ] = await Promise.all([
-        tmdbService.getTrending('all', 'week'),
-        tmdbService.getPopularMovies(),
-        tmdbService.getPopularTvShows(),
-        tmdbService.getTopRatedMovies(),
-        tmdbService.getTopRatedTvShows(),
-        tmdbService.getMoviesByGenre(28),
-        tmdbService.getMoviesByGenre(35),
-      ]);
+      const collections = await omdbService.fetchCuratedCollections(CURATED_MOVIES);
+      const trendingRes = collections.trending || [];
+      const popularRes = collections.popularMovies || [];
+      const topRatedRes = collections.topRated || [];
+      const actionRes = collections.action || [];
+      const sciFiRes = collections.sciFi || [];
+      const horrorRes = collections.horror || [];
+      const comedyRes = collections.comedy || [];
+      const tvRes = collections.tvShows || [];
+      const topTvRes = collections.topRatedTv || [];
+      const crimeRes = collections.crime || [];
+      const docsRes = collections.documentaries || [];
 
       setTrending(trendingRes);
-      setPopularMovies(popMoviesRes);
-      setPopularTv(popTvRes);
-      setTopRatedMovies(topMoviesRes);
-      setTopRatedTv(topTvRes);
+      setPopularMovies(popularRes);
+      setTopRated(topRatedRes);
       setActionMovies(actionRes);
+      setSciFiMovies(sciFiRes);
+      setHorrorMovies(horrorRes);
       setComedyMovies(comedyRes);
+      setTvShows(tvRes);
+      setTopRatedTv(topTvRes);
+      setCrimeMovies(crimeRes);
+      setDocumentaries(docsRes);
 
-      // Select random item for hero banner
+      // Select hero from trending
       if (trendingRes.length > 0) {
         const randomIndex = Math.floor(Math.random() * Math.min(5, trendingRes.length));
-        setHeroItem(trendingRes[randomIndex]);
+        const selected = trendingRes[randomIndex];
+        setHeroItem(selected);
+
+        const key = await getTrailerKeyForItem(selected);
+        setHeroTrailerKey(key);
       }
     } catch (err) {
-      console.error('Error fetching Netflix homepage data:', err);
-      setError('Unable to load media content. Please check your internet connection.');
+      console.error('Error fetching movie data:', err);
+      setError('Unable to load media content. Please check your internet connection and try again.');
     } finally {
       setLoading(false);
     }
@@ -84,15 +92,39 @@ const Home = () => {
   const handleOpenModal = async (item) => {
     setSelectedItem(item);
     setIsModalOpen(true);
-    const mediaType = item.title ? 'movie' : 'tv';
-    const key = await tmdbService.getVideos(item.id, mediaType);
-    setTrailerKey(key);
+
+    setModalTrailerKey(null);
+
+    // If we don't have details cached, fetch from OMDB
+    if (item._source === 'omdb' && !item.overview) {
+      const details = await omdbService.getDetailsById(item.imdbID || item.id);
+      if (details) {
+        const enrichedItem = {
+          ...item,
+          overview: details.Plot !== 'N/A' ? details.Plot : '',
+          genre: details.Genre,
+          director: details.Director,
+          actors: details.Actors,
+          awards: details.Awards,
+          rated: details.Rated,
+          runtime: details.Runtime,
+          country: details.Country,
+          vote_average: details.imdbRating && details.imdbRating !== 'N/A'
+            ? parseFloat(details.imdbRating) : item.vote_average,
+        };
+        setSelectedItem(enrichedItem);
+        setModalTrailerKey(await getTrailerKeyForItem(enrichedItem));
+        return;
+      }
+    }
+
+    setModalTrailerKey(await getTrailerKeyForItem(item));
   };
 
   const handleCloseModal = () => {
     setIsModalOpen(false);
     setSelectedItem(null);
-    setTrailerKey(null);
+    setModalTrailerKey(null);
   };
 
   const handlePlayTrailer = async (item) => {
@@ -100,7 +132,7 @@ const Home = () => {
   };
 
   const handleToggleMyList = (item) => {
-    const itemId = item.id || item._id;
+    const itemId = item.id || item.imdbID;
     let updated;
     if (myListIds.includes(itemId)) {
       updated = myListIds.filter((id) => id !== itemId);
@@ -110,6 +142,9 @@ const Home = () => {
     setMyListIds(updated);
     localStorage.setItem('netstream_my_list', JSON.stringify(updated));
   };
+
+  // Top 10 — take top 10 from trending
+  const top10 = trending.slice(0, 10);
 
   return (
     <div className="min-h-screen bg-[#141414] text-white flex flex-col justify-between">
@@ -122,10 +157,11 @@ const Home = () => {
           <ErrorMessage message={error} onRetry={fetchData} />
         </div>
       ) : (
-        <main className="pb-12">
-          {/* Hero Banner */}
+        <main>
+          {/* Hero Banner with auto-playing trailer */}
           <HeroBanner
             item={heroItem}
+            trailerKey={heroTrailerKey}
             onPlay={handlePlayTrailer}
             onOpenModal={handleOpenModal}
             isInMyList={heroItem && myListIds.includes(heroItem.id)}
@@ -133,17 +169,30 @@ const Home = () => {
           />
 
           {/* Movie Rows */}
-          <div className="-mt-16 md:-mt-24 relative z-20 flex flex-col gap-2">
+          <div className="-mt-10 relative z-20 flex flex-col gap-1 pb-12">
+
             <MovieRow
-              title="Trending Now"
+              title="🔥 Trending Now"
               items={trending}
               onOpenModal={handleOpenModal}
               onPlay={handlePlayTrailer}
               myListIds={myListIds}
               onToggleMyList={handleToggleMyList}
             />
+
             <MovieRow
-              title="Popular Movies"
+              title="Top 10 Movies This Week"
+              items={top10}
+              onOpenModal={handleOpenModal}
+              onPlay={handlePlayTrailer}
+              myListIds={myListIds}
+              onToggleMyList={handleToggleMyList}
+              mediaType="movie"
+              isTop10
+            />
+
+            <MovieRow
+              title="Popular on Netflix"
               items={popularMovies}
               onOpenModal={handleOpenModal}
               onPlay={handlePlayTrailer}
@@ -151,24 +200,27 @@ const Home = () => {
               onToggleMyList={handleToggleMyList}
               mediaType="movie"
             />
+
             <MovieRow
-              title="Top Rated Movies"
-              items={topRatedMovies}
+              title="Top Rated"
+              items={topRated}
               onOpenModal={handleOpenModal}
               onPlay={handlePlayTrailer}
               myListIds={myListIds}
               onToggleMyList={handleToggleMyList}
               mediaType="movie"
             />
+
             <MovieRow
-              title="Popular TV Shows"
-              items={popularTv}
+              title="📺 Popular TV Shows"
+              items={tvShows}
               onOpenModal={handleOpenModal}
               onPlay={handlePlayTrailer}
               myListIds={myListIds}
               onToggleMyList={handleToggleMyList}
               mediaType="tv"
             />
+
             <MovieRow
               title="Top Rated TV Shows"
               items={topRatedTv}
@@ -178,8 +230,9 @@ const Home = () => {
               onToggleMyList={handleToggleMyList}
               mediaType="tv"
             />
+
             <MovieRow
-              title="Action & Adventure Movies"
+              title="Action & Adventure"
               items={actionMovies}
               onOpenModal={handleOpenModal}
               onPlay={handlePlayTrailer}
@@ -187,9 +240,50 @@ const Home = () => {
               onToggleMyList={handleToggleMyList}
               mediaType="movie"
             />
+
+            <MovieRow
+              title="Sci-Fi & Fantasy"
+              items={sciFiMovies}
+              onOpenModal={handleOpenModal}
+              onPlay={handlePlayTrailer}
+              myListIds={myListIds}
+              onToggleMyList={handleToggleMyList}
+              mediaType="movie"
+            />
+
+            <MovieRow
+              title="Horror"
+              items={horrorMovies}
+              onOpenModal={handleOpenModal}
+              onPlay={handlePlayTrailer}
+              myListIds={myListIds}
+              onToggleMyList={handleToggleMyList}
+              mediaType="movie"
+            />
+
             <MovieRow
               title="Comedies"
               items={comedyMovies}
+              onOpenModal={handleOpenModal}
+              onPlay={handlePlayTrailer}
+              myListIds={myListIds}
+              onToggleMyList={handleToggleMyList}
+              mediaType="movie"
+            />
+
+            <MovieRow
+              title="Crime & Thriller"
+              items={crimeMovies}
+              onOpenModal={handleOpenModal}
+              onPlay={handlePlayTrailer}
+              myListIds={myListIds}
+              onToggleMyList={handleToggleMyList}
+              mediaType="movie"
+            />
+
+            <MovieRow
+              title="Documentaries"
+              items={documentaries}
               onOpenModal={handleOpenModal}
               onPlay={handlePlayTrailer}
               myListIds={myListIds}
@@ -200,12 +294,12 @@ const Home = () => {
         </main>
       )}
 
-      {/* Details Preview Modal */}
+      {/* Details Preview Modal with Trailer */}
       <MovieModal
         item={selectedItem}
         isOpen={isModalOpen}
         onClose={handleCloseModal}
-        trailerKey={trailerKey}
+        trailerKey={modalTrailerKey}
         onPlay={handlePlayTrailer}
         isInMyList={selectedItem && myListIds.includes(selectedItem.id)}
         onToggleMyList={handleToggleMyList}

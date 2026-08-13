@@ -4,7 +4,7 @@ import MovieGrid from '../components/MovieGrid';
 import MovieModal from '../components/MovieModal';
 import Footer from '../components/Footer';
 import Loader from '../components/Loader';
-import tmdbService from '../services/tmdbService';
+import omdbService, { getTrailerKeyForItem } from '../services/omdbService';
 
 const MyList = () => {
   const [items, setItems] = useState([]);
@@ -31,17 +31,16 @@ const MyList = () => {
       }
 
       try {
-        const trending = await tmdbService.getTrending('all');
-        const popularMovies = await tmdbService.getPopularMovies();
-        const popularTv = await tmdbService.getPopularTvShows();
-        const combined = [...trending, ...popularMovies, ...popularTv];
-
-        // Unique filter for saved items
-        const savedItems = combined.filter((item, index, self) =>
-          myListIds.includes(item.id) && self.findIndex(t => t.id === item.id) === index
+        const savedItems = await Promise.all(
+          myListIds
+            .filter((id) => typeof id === 'string' && id.startsWith('tt'))
+            .map(async (id) => {
+              const details = await omdbService.getDetailsById(id);
+              return details ? omdbService.normalizeOmdbItem(details) : null;
+            })
         );
 
-        setItems(savedItems);
+        setItems(savedItems.filter(Boolean));
       } catch (err) {
         console.error('Failed to load saved watchlist:', err);
       } finally {
@@ -55,9 +54,8 @@ const MyList = () => {
   const handleOpenModal = async (item) => {
     setSelectedItem(item);
     setIsModalOpen(true);
-    const mediaType = item.title ? 'movie' : 'tv';
-    const key = await tmdbService.getVideos(item.id, mediaType);
-    setTrailerKey(key);
+    setTrailerKey(null);
+    setTrailerKey(await getTrailerKeyForItem(item));
   };
 
   const handleCloseModal = () => {

@@ -7,7 +7,7 @@ import MovieModal from '../components/MovieModal';
 import Footer from '../components/Footer';
 import Loader from '../components/Loader';
 import ErrorMessage from '../components/ErrorMessage';
-import tmdbService from '../services/tmdbService';
+import omdbService, { getTrailerKeyForItem } from '../services/omdbService';
 
 const Search = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -37,14 +37,12 @@ const Search = () => {
     try {
       setLoading(true);
       setError(null);
-      const data = await tmdbService.searchMulti(searchTerm);
-      // Filter out items without posters/backdrops
-      const filtered = data.filter((item) => item.poster_path || item.backdrop_path);
-      setResults(filtered);
+      const data = await omdbService.searchMovies(searchTerm);
+      setResults(data.map((item) => omdbService.normalizeSearchItem(item)));
     } catch (err) {
       console.error('Search failed:', err);
       setError('Failed to perform search. Please try again.');
-    } fontFinally: {
+    } finally {
       setLoading(false);
     }
   };
@@ -73,9 +71,18 @@ const Search = () => {
   const handleOpenModal = async (item) => {
     setSelectedItem(item);
     setIsModalOpen(true);
-    const mediaType = item.title ? 'movie' : 'tv';
-    const key = await tmdbService.getVideos(item.id, mediaType);
-    setTrailerKey(key);
+    setTrailerKey(null);
+
+    const details = await omdbService.getDetailsById(item.imdbID || item.id);
+    const enrichedItem = details
+      ? {
+          ...item,
+          ...omdbService.normalizeOmdbItem(details),
+        }
+      : item;
+
+    setSelectedItem(enrichedItem);
+    setTrailerKey(await getTrailerKeyForItem(enrichedItem));
   };
 
   const handleCloseModal = () => {
